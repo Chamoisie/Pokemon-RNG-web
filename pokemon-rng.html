@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pokemon RNG</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #1a1a2e; color: #f0f0f0; font-family: 'Nunito', sans-serif; min-height: 100vh; }
+    .app { max-width: 960px; margin: 0 auto; padding: 2rem 1rem 4rem; position: relative; }
+    .pokeball-bg { position: fixed; top: -150px; right: -150px; width: 500px; height: 500px; border-radius: 50%;
+      border: 60px solid rgba(255,255,255,0.03); pointer-events: none; z-index: 0; }
+    header { text-align: center; margin-bottom: 2rem; position: relative; z-index: 1; }
+    h1 { font-family: 'Press Start 2P', monospace; font-size: clamp(1.2rem, 4vw, 1.8rem); color: #ffcb05;
+      text-shadow: 3px 3px 0 #cc0000, 5px 5px 0 rgba(0,0,0,0.3); letter-spacing: 2px; margin-bottom: .5rem; }
+    .subtitle { color: #a0a8d0; font-size: 0.95rem; font-style: italic; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: center; margin-bottom: .8rem; position: relative; z-index: 1; }
+    .btn { font-family: 'Press Start 2P', monospace; font-size: 0.65rem; padding: 0.75rem 1.2rem; border: none; border-radius: 8px;
+      cursor: pointer; transition: transform 0.1s; text-transform: uppercase; letter-spacing: 1px; color: #fff; }
+    .btn:hover:not(:disabled) { transform: translateY(-2px); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: .6; cursor: not-allowed; }
+    .btn-rng { background: #cc0000; box-shadow: 0 4px 0 #880000; min-width: 150px; }
+    .btn-sort { background: #2b5ce6; box-shadow: 0 4px 0 #1a3a9e; }
+    .btn-fav { background: #d41d9a; box-shadow: 0 4px 0 #7d0247; }
+    .btn-fav.on { background: #ff6ec7; }
+    .btn-reset { background: #3a3a5c; color: #ccc; box-shadow: 0 4px 0 #222240; }
+
+    .cdwrap { max-width: 330px; height: 6px; background: #2a2a4e; border-radius: 4px; margin: 0 auto .8rem; overflow: hidden; position: relative; z-index: 1; }
+    #cdbar { height: 100%; width: 0; background: #ffcb05; }
+    .rates { text-align: center; font-size: .75rem; color: #6070a0; margin-bottom: 1.2rem; position: relative; z-index: 1; }
+
+    .msg { font-family: 'Press Start 2P', monospace; font-size: 0.6rem; line-height: 1.7; text-align: center; padding: 0.75rem 1rem;
+      border-radius: 10px; margin-bottom: 1.5rem; display: none; background: #2a2a4e; position: relative; z-index: 1; }
+    .msg.evo { background: #2e8b57; }
+    .msg.legendary { background: #6a3fd0; }
+    .msg.mythical { background: #d41d9a; }
+    .msg.shiny { background: linear-gradient(135deg, #f6d365, #fda085); color: #1a1a2e; animation: pulse 1s infinite alternate; }
+    @keyframes pulse { from { box-shadow: 0 0 10px #fda085; } to { box-shadow: 0 0 30px #f6d365; } }
+
+    .count-title { font-family: 'Press Start 2P', monospace; font-size: 0.75rem; color: #a0a8d0; margin-bottom: 1.2rem;
+      display: flex; align-items: center; gap: 0.75rem; position: relative; z-index: 1; }
+    .count-badge { background: #cc0000; color: #fff; border-radius: 20px; padding: 0.3rem 0.7rem; font-size: 0.8rem; }
+    .empty-state { text-align: center; padding: 3rem 1rem; color: #6070a0; line-height: 2; }
+    .empty-state strong { color: #ffcb05; }
+
+    .pokedex-grid { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem; position: relative; z-index: 1; }
+    .card { background: #16213e; border: 2px solid #2a2a4e; border-radius: 12px; padding: 1rem 0.75rem 0.75rem; text-align: center; position: relative; transition: transform .15s, border-color .15s; }
+    .card:hover { transform: translateY(-3px); border-color: #4a4a8e; }
+    .card.shiny { border-color: #f6d365; background: linear-gradient(160deg, #1a1a3e, #2a2010); box-shadow: 0 0 16px rgba(246,211,101,.25); }
+    .card.legendary { border-color: #8a5cff; }
+    .card.mythical { border-color: #ff4fc0; }
+    .shiny-badge { font-size: .55rem; font-family: 'Press Start 2P', monospace; color: #f6d365; margin-bottom: .5rem; }
+    .card img { image-rendering: pixelated; width: 96px; height: 96px; object-fit: contain; display: block; margin: 0 auto; }
+    .pokemon-name, .pokemon-id { font-family: 'Press Start 2P', monospace; font-size: .5rem; color: #8090c0; }
+    .pokemon-name { margin-top: .5rem; }
+    .pokemon-id { margin-top: .3rem; }
+    .type-row { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: .4rem; }
+    .type-badge { font-size: .6rem; font-weight: 700; color: #fff; padding: 2px 6px; border-radius: 20px; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+    .special-badge { font-family: 'Press Start 2P', monospace; font-size: .4rem; margin-top: .35rem; color: #ffcb05; }
+    .stage-badge { font-size: .65rem; color: #7080a0; margin-top: .2rem; }
+    .progress { height: 5px; background: #2a2a4e; border-radius: 3px; margin: .35rem 6px 0; overflow: hidden; }
+    .progress div { height: 100%; background: #2e8b57; }
+    .pulls { font-size: .65rem; color: #a0a8d0; margin-top: .2rem; }
+
+    .fav_btn, .delete-btn { position: absolute; top: 6px; border-radius: 50%; width: 22px; height: 22px; font-size: .65rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; line-height: 1; }
+    .fav_btn { left: 6px; background: rgba(212,29,154,.2); border: 1px solid rgba(125,2,71,.4); filter: grayscale(1); }
+    .fav_btn.on { background: #ffc0cb; filter: none; }
+    .delete-btn { right: 6px; background: rgba(200,0,0,.15); border: 1px solid rgba(200,0,0,.3); color: #cc4444; }
+    .delete-btn:hover { background: rgba(200,0,0,.5); color: #fff; }
+
+    .searchbar { color: #cc4444; background: #16213e; border: 2px solid #2a2a4e; border-radius: 8px; padding: .5rem .75rem;
+      font-family: 'Nunito', sans-serif; font-size: .9rem; margin-bottom: 1.2rem; width: 100%; max-width: 300px; display: block; }
+    label[for="pokesearch"] { display: block; color: #a0a8d0; font-size: .85rem; margin-bottom: .4rem; font-family: 'Press Start 2P', monospace; }
+
+    .userbar { display: flex; align-items: center; justify-content: center; gap: .6rem; margin-top: 1rem; font-weight: 700; }
+    .userbar img { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #5865f2; }
+    .userbar .hint { color: #6070a0; font-size: .75rem; font-weight: 400; }
+    .btn-discord { background: #5865f2; box-shadow: 0 4px 0 #3c45a5; }
+    .btn.small { font-size: .5rem; padding: .5rem .7rem; }
+    .tabs { display: flex; gap: .5rem; justify-content: center; flex-wrap: wrap; margin-bottom: 1.5rem; position: relative; z-index: 1; }
+    .tab { font-family: 'Press Start 2P', monospace; font-size: .6rem; padding: .7rem 1rem; border: 2px solid #2a2a4e; background: #16213e; color: #8090c0; border-radius: 8px; cursor: pointer; }
+    .tab.on { background: #cc0000; border-color: #cc0000; color: #fff; }
+    .limit { text-align: center; font-family: 'Press Start 2P', monospace; font-size: .6rem; color: #ffcb05; margin-bottom: .8rem; position: relative; z-index: 1; }
+    .balls { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .8rem; margin: 1rem 0 1.5rem; position: relative; z-index: 1; }
+    .ball { background: #16213e; border: 2px solid #2a2a4e; border-radius: 12px; padding: .8rem .4rem; color: #f0f0f0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .3rem; font-family: 'Nunito', sans-serif; transition: transform .1s; }
+    .ball:hover:not(:disabled) { border-color: #ffcb05; transform: translateY(-3px); }
+    .ball:disabled { opacity: .45; cursor: not-allowed; }
+    .ball small { color: #8090c0; font-size: .65rem; }
+    .pb { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #111; position: relative; background: linear-gradient(var(--c) 0 45%, #111 45% 55%, #fff 55%); }
+    .pb::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; border: 3px solid #111; }
+    .coderow { display: flex; gap: .5rem; justify-content: center; align-items: center; flex-wrap: wrap; position: relative; z-index: 1; }
+    .coderow .searchbar { margin-bottom: 0; max-width: 220px; }
+    .dexgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: .6rem; position: relative; z-index: 1; }
+    .dc { background: #16213e; border: 1px solid #2a2a4e; border-radius: 8px; height: 124px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: .65rem; color: #4a5580; }
+    .dc.on { border-color: #4a4a8e; color: #8090c0; cursor: pointer; }
+    .dc.on:hover { border-color: #ffcb05; transform: translateY(-2px); }
+    .dc img { image-rendering: pixelated; width: 88px; height: 88px; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 100; align-items: center; justify-content: center; padding: 1rem; }
+    .dcard { position: relative; background: #16213e; border: 3px solid #ffcb05; border-radius: 16px; padding: 1.5rem; max-width: 420px; width: 100%; max-height: 90vh; overflow: auto; text-align: center; box-shadow: 0 0 40px rgba(255,203,5,.25); }
+    .dcard img { width: 240px; max-width: 100%; height: 240px; object-fit: contain; }
+    .dcard h3 { font-family: 'Press Start 2P', monospace; font-size: .9rem; color: #ffcb05; margin: .5rem 0; }
+    .dcard .type-badge { font-size: .8rem; padding: 3px 10px; }
+    .dtext { margin-top: 1rem; line-height: 1.6; color: #c0c8e8; font-style: italic; }
+    .close { position: absolute; top: 10px; right: 10px; width: 32px; height: 32px; border-radius: 50%; border: none; background: #cc0000; color: #fff; font-size: 1rem; cursor: pointer; }
+    .langsw { position: fixed; top: 12px; right: 12px; display: flex; z-index: 50; border-radius: 8px; overflow: hidden; border: 2px solid #2a2a4e; }
+    .langsw button { font-family: 'Press Start 2P', monospace; font-size: .55rem; padding: .55rem .6rem; border: none; background: #16213e; color: #8090c0; cursor: pointer; }
+    .langsw button.on { background: #cc0000; color: #fff; }
+    .wallet { text-align: center; font-family: 'Press Start 2P', monospace; font-size: .7rem; color: #ffcb05; margin: -.8rem 0 1.2rem; position: relative; z-index: 1; }
+    .rec { margin-top: .4rem; font-size: .6rem; font-weight: 700; background: #2e8b57; color: #fff; border: none; border-radius: 6px; padding: .25rem .5rem; cursor: pointer; }
+    .shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; position: relative; z-index: 1; }
+    .shopitem { background: #16213e; border: 2px solid #2a2a4e; border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: .6rem; align-items: center; text-align: center; }
+    .shopitem small { color: #8090c0; }
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #ffcb05; color: #1a1a2e; font-weight: 900; padding: .6rem 1rem; border-radius: 10px; z-index: 200; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; text-align: center; }
+    footer { background-color: #3a3a5c; text-align: center; padding: 10px; margin-top: 20px; color: #161626; }
+    @media (max-width: 480px) { .pokedex-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="pokeball-bg"></div>
+    <div class="langsw"><button id="l-en" onclick="setLang('en')">EN</button><button id="l-fr" onclick="setLang('fr')">FR</button></div>
+    <header>
+      <h1>Pokemon RNG</h1>
+      <p class="subtitle" data-i18n="by">made by chamoisie</p>
+      <div class="userbar" id="userbar"></div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab on" id="t-roll" data-i18n="tabRoll" onclick="showTab('roll')">🎲 Roll</button>
+      <button class="tab" id="t-box" data-i18n="tabBox" onclick="showTab('box')">📦 PC Box</button>
+      <button class="tab" id="t-dex" data-i18n="tabDex" onclick="showTab('dex')">📖 Pokédex</button>
+      <button class="tab" id="t-shop" data-i18n="tabShop" onclick="showTab('shop')">🛒 Shop</button>
+    </div>
+
+    <div class="wallet" id="wallet"></div>
+
+    <div id="tab-roll">
+      <p class="limit" id="limit"></p>
+      <p class="rates" id="rates"></p>
+      <div class="msg" id="msg"></div>
+      <div id="last"></div>
+      <div class="balls" id="balls"></div>
+      <div class="coderow">
+        <input class="searchbar" id="code" data-i18n-ph="code" placeholder="Enter a code" onkeydown="if(event.key==='Enter')redeem()" />
+        <button class="btn btn-sort small" data-i18n="redeem" onclick="redeem()">Redeem</button>
+      </div>
+    </div>
+
+    <div id="tab-box" style="display:none">
+      <div class="controls">
+        <button class="btn btn-sort" data-i18n="sort" onclick="doSort()">🔢 Sort</button>
+        <button class="btn btn-fav" id="favfilter" data-i18n="favs" onclick="toggleFavFilter()">❤️ Favs</button>
+        <button class="btn btn-reset" data-i18n="reset" onclick="doReset()">🗑 Reset</button>
+        <button class="btn btn-sort" data-i18n="recAll" onclick="recycleAll()">♻ Recycle dupes</button>
+      </div>
+      <h2 class="count-title"><span data-i18n="storage">Pokemon storage</span> <span class="count-badge" id="count">0</span></h2>
+      <label for="pokesearch" data-i18n="search">Search...</label>
+      <input type="search" class="searchbar" id="pokesearch" oninput="renderGrid()" />
+      <div id="grid-container"></div>
+    </div>
+
+    <div id="tab-shop" style="display:none">
+      <h2 class="count-title"><span data-i18n="shop">Shop</span></h2>
+      <div class="shop" id="shopgrid"></div>
+    </div>
+
+    <div id="tab-dex" style="display:none">
+      <h2 class="count-title">Pokédex <span class="count-badge" id="dexcount">0</span></h2>
+      <select class="searchbar" id="dexgen" onchange="renderDex()">
+        <option value="all">All generations</option>
+        <option value="0">Gen 1</option><option value="1">Gen 2</option><option value="2">Gen 3</option>
+        <option value="3">Gen 4</option><option value="4">Gen 5</option><option value="5">Gen 6</option>
+        <option value="6">Gen 7</option><option value="7">Gen 8</option><option value="8">Gen 9</option>
+      </select>
+      <div class="dexgrid" id="dexgrid"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal" onclick="if (event.target === this) closeCard()">
+    <div class="dcard"><button class="close" onclick="closeCard()" title="Close">✕</button><div id="dcardbody"></div></div>
+  </div>
+
+  <footer><div class="addon" data-i18n-html="footer"></div></footer>
+
+  <script>
+    // ===== SETTINGS =====
+    const LEGENDARY_CHANCE = 0.01;        // 1%
+    const MYTHICAL_CHANCE  = 0.005;       // 0.5%
+    const SHINY_CHANCE     = 1 / 500;
+    const EVOLVE_AT        = [3, 8];      // total pulls of the line: stage 1 -> 2 at 3, stage 2 -> 3 at 8
+    const TOTAL_POKEMON    = 1025;
+    const MUSIC_FILES      = ['music1.mp3', 'music2.mp3', 'music3.mp3'];
+
+    const API = 'https://pokeapi.co/api/v2';
+    const SPRITE = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/';
+    const TYPE_COLOR = {
+      normal: '#818181', fire: '#e8622a', water: '#6890f0', electric: '#f8d030', grass: '#78c850', ice: '#98d8d8',
+      fighting: '#cc4e00', poison: '#a040a0', ground: '#935b0e', flying: '#a890f0', psychic: '#ff2264', bug: '#a8b820',
+      rock: '#a55d05', ghost: '#5e399a', dragon: '#5116da', dark: '#181411', steel: '#c0c0d9', fairy: '#ee99d4',
+    };
+
+    // ===== STATE =====
+    // entry = { root, id, slug, name, types, pulls, stage, evo, chain, special, shiny, fav }
+    // root = id of the base form (one entry per evolution line), id = current form
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem('discordUser') || 'null'); } catch {}
+    const suffix = () => user ? ':' + user.id : '';   // guest keeps the old keys, each Discord account gets its own
+    let coll = [];
+    function loadData() {
+      try { coll = JSON.parse(localStorage.getItem('pokedex2' + suffix()) || '[]'); } catch { coll = []; }
+      try { pullLog = JSON.parse(localStorage.getItem('pulls' + suffix()) || '[]'); } catch { pullLog = []; }
+      money = +localStorage.getItem('money' + suffix()) || 0;
+      try { dex = JSON.parse(localStorage.getItem('dex2' + suffix()) || '{}'); } catch { dex = {}; }
+      coll.forEach(p => { if (!dex[p.id]) dex[p.id] = p.name; if (!dex[p.root]) dex[p.root] = '#' + p.root; });
+    }
+    let busy = false, asc = false, onlyFav = false, musicOn = false;
+
+    const $ = id => document.getElementById(id);
+    const save = () => localStorage.setItem('pokedex2' + suffix(), JSON.stringify(coll));
+    const cap = s => s.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+
+    const cache = {};
+    function j(url) {
+      return cache[url] || (cache[url] = fetch(url).then(r => { if (!r.ok) throw 0; return r.json(); })
+        .catch(e => { delete cache[url]; throw e; }));
+    }
+    const getTypes = async id => (await j(`${API}/pokemon/${id}`)).types.map(t => t.type.name);
+    function findNode(n, slug) {
+      if (n.species.name === slug) return n;
+      for (const c of n.evolves_to) { const r = findNode(c, slug); if (r) return r; }
+      return null;
+    }
+
+    // ===== PICK: rarity tier first, then a BASE form of that tier =====
+    function rollTier() {
+      const r = Math.random();
+      return r < MYTHICAL_CHANCE ? 'mythical' : r < MYTHICAL_CHANCE + LEGENDARY_CHANCE ? 'legendary' : 'normal';
+    }
+    const matches = (s, tier) => s && !s.evolves_from_species &&
+      (tier === 'mythical' ? s.is_mythical : tier === 'legendary' ? s.is_legendary : !s.is_legendary && !s.is_mythical);
+
+    // Candidate pools so rare pulls only need 1-2 requests (each candidate is still verified through the API)
+    const LEGENDARY_IDS = [144,145,146,150,243,244,245,249,250,377,378,379,380,381,382,383,384,480,481,482,483,484,485,486,487,488,
+      638,639,640,641,642,643,644,645,646,716,717,718,772,773,785,786,787,788,789,790,791,792,800,888,889,890,891,892,894,895,896,
+      897,898,905,1001,1002,1003,1004,1007,1008,1014,1015,1016,1017,1024];
+    const MYTHICAL_IDS = [151,251,385,386,489,490,491,492,493,494,647,648,649,719,720,721,801,802,807,808,809,893,1025];
+    const rand = a => a[Math.floor(Math.random() * a.length)];
+
+    async function pickSpecies(lo, hi) {
+      const tier = rollTier();
+      if (tier !== 'normal') {
+        const pool = (tier === 'mythical' ? MYTHICAL_IDS : LEGENDARY_IDS).filter(i => i >= lo && i <= hi);
+        for (let i = 0; pool.length && i < 6; i++) {
+          const s = await j(`${API}/pokemon-species/${rand(pool)}`);
+          if (matches(s, tier)) return s;
+        }
+      }
+      for (let i = 0; i < 15; i++) {            // normal pull: ~50% of tries are valid base forms
+        const ids = [0, 0, 0].map(() => lo + Math.floor(Math.random() * (hi - lo + 1)));
+        const res = await Promise.all(ids.map(id => j(`${API}/pokemon-species/${id}`).catch(() => null)));
+        if (res.every(r => !r)) throw new Error('all requests failed');
+        const ok = res.find(s => matches(s, 'normal'));
+        if (ok) return ok;
+      }
+      return null;
+    }
+
+    // ===== PULL =====
+    async function pull(ball) {
+      if (busy || recent().length >= HOURLY_LIMIT) return;
+      busy = true; updateBtn(); startMusic();
+      try {
+        const sp = await pickSpecies(ball.lo, ball.hi);
+        if (!sp) { show(t('noapi'), ''); return; }
+        pullLog.push(Date.now()); savePulls();
+        const shiny = Math.random() < SHINY_CHANCE;
+        let e = coll.find(x => x.root === sp.id);
+        let msg, cls = '';
+
+        if (!e) {
+          const chain = (await j(sp.evolution_chain.url)).chain;
+          const node = findNode(chain, sp.name);
+          e = { root: sp.id, id: sp.id, slug: sp.name, name: cap(sp.name), types: await getTypes(sp.id), pulls: 1, stage: 1,
+                evo: !!node && node.evolves_to.length > 0, chain: sp.evolution_chain.url,
+                special: sp.is_mythical ? 'mythical' : sp.is_legendary ? 'legendary' : '', shiny, fav: false };
+          coll.unshift(e);
+          msg = t('new', e.name);
+        } else {
+          e.pulls++;
+          if (shiny) e.shiny = true;
+          msg = t('again', cap(sp.name), e.pulls);
+        }
+        if (e.special) { cls = e.special; msg = (e.special === 'mythical' ? t('mythicalMsg') : t('legendaryMsg')) + msg; }
+
+        // evolution
+        if (e.evo && e.pulls >= EVOLVE_AT[e.stage - 1]) {
+          const chain = (await j(e.chain)).chain;
+          const node = findNode(chain, e.slug);
+          if (node && node.evolves_to.length) {
+            const nx = node.evolves_to[Math.floor(Math.random() * node.evolves_to.length)];
+            const from = e.name;
+            e.id = +nx.species.url.match(/(\d+)\/?$/)[1];
+            e.slug = nx.species.name; e.name = cap(e.slug);
+            e.types = await getTypes(e.id);
+            e.stage++; e.evo = nx.evolves_to.length > 0;
+            msg += ' ' + t('evolved', from, e.name); cls = 'evo';
+          }
+        }
+        if (shiny) { msg = t('shinyMsg') + msg; cls = 'shiny'; }
+        show(msg, cls); unlock(sp.id, cap(sp.name)); unlock(e.id, e.name); lastE = e; renderLast();
+        save(); renderGrid();
+      } catch (err) {
+        console.error(err);
+        show(t('neterr', err && err.message ? err.message : '?'), '');
+      } finally {
+        busy = false;
+        updateBtn();
+      }
+    }
+
+    function show(text, cls) { const m = $('msg'); m.textContent = text; m.className = 'msg ' + cls; m.style.display = 'block'; }
+
+    const HOURLY_LIMIT = 10;
+    const CODES = { HatsuneMiku6: () => { pullLog = []; savePulls(); return t('codeok'); } };
+    const BALLS = [
+      { n: 'Poké Ball',    g: 'Gen 1', lo: 1,   hi: 151,  c: '#e53935' },
+      { n: 'Great Ball',   g: 'Gen 2', lo: 152, hi: 251,  c: '#1e88e5' },
+      { n: 'Ultra Ball',   g: 'Gen 3', lo: 252, hi: 386,  c: '#fdd835' },
+      { n: 'Luxury Ball',  g: 'Gen 4', lo: 387, hi: 493,  c: '#8d6e63' },
+      { n: 'Dusk Ball',    g: 'Gen 5', lo: 494, hi: 649,  c: '#43a047' },
+      { n: 'Premier Ball', g: 'Gen 6', lo: 650, hi: 721,  c: '#ec407a' },
+      { n: 'Quick Ball',   g: 'Gen 7', lo: 722, hi: 809,  c: '#29b6f6' },
+      { n: 'Timer Ball',   g: 'Gen 8', lo: 810, hi: 905,  c: '#ff7043' },
+      { n: 'Repeat Ball',  g: 'Gen 9', lo: 906, hi: 1025, c: '#ffa000' },
+      { n: 'Master Ball',  g: 'ALL Pokémon', lo: 1, hi: 1025, c: '#7e3fb8' },
+    ];
+    let pullLog = [], dex = {}, lastE = null;
+    const savePulls = () => localStorage.setItem('pulls' + suffix(), JSON.stringify(pullLog));
+    function recent() { const t = Date.now() - 3600000; pullLog = pullLog.filter(x => x > t); return pullLog; }
+    function unlock(id, name) { if (!dex[id]) { dex[id] = name; localStorage.setItem('dex2' + suffix(), JSON.stringify(dex)); } }
+
+    function buildBalls() {
+      $('balls').innerHTML = BALLS.map((b, i) =>
+        `<button class="ball" onclick="pull(BALLS[${i}])"><span class="pb" style="--c:${b.c}"></span><b>${lang === 'fr' ? BALL_FR[i] : b.n}</b><small>${i < 9 ? t('gen', i + 1) : t('all')}${i < 9 ? ` · #${b.lo}-${b.hi}` : ` · #1-${b.hi}`}</small></button>`).join('');
+    }
+
+    function updateBtn() {
+      const r = HOURLY_LIMIT - recent().length;
+      document.querySelectorAll('.ball').forEach(b => b.disabled = busy || r <= 0);
+      let txt = busy ? t('rolling') : t('left', r, HOURLY_LIMIT);
+      if (!busy && r <= 0) { const w = pullLog[0] + 3600000 - Date.now(); txt += ` · ${t('next')} ${Math.floor(w / 60000)}:${String(Math.floor(w / 1000) % 60).padStart(2, '0')}`; }
+      $('limit').textContent = txt;
+    }
+
+    function redeem() {
+      const v = $('code').value.trim(), ok = Object.hasOwn(CODES, v);
+      show(ok ? CODES[v]() : t('codebad'), ok ? 'evo' : '');
+      $('code').value = ''; updateBtn();
+    }
+
+    function renderLast() {
+      const e = lastE;
+      $('last').innerHTML = e ? `<div class="card ${e.shiny ? 'shiny' : ''} ${e.special}" style="max-width:170px;margin:0 auto 1rem">
+        <img src="${SPRITE}${e.shiny ? 'shiny/' : ''}${e.id}.png" alt="" /><div class="pokemon-name">${esc(e.name)}</div>
+        <div class="pokemon-id">#${String(e.id).padStart(4, '0')}</div></div>` : '';
+    }
+
+    function showTab(t) {
+      ['roll', 'box', 'dex', 'shop'].forEach(x => { $('tab-' + x).style.display = x === t ? 'block' : 'none'; $('t-' + x).classList.toggle('on', x === t); });
+      if (t === 'dex') renderDex(); if (t === 'box') renderGrid(); if (t === 'shop') renderShop();
+    }
+
+    async function openCard(id) {
+      $('modal').style.display = 'flex';
+      const body = $('dcardbody');
+      body.innerHTML = `<p>${t('loading')}</p>`;
+      try {
+        const [p, sp] = await Promise.all([j(`${API}/pokemon/${id}`), j(`${API}/pokemon-species/${id}`)]);
+        const types = p.types.map(t => `<span class="type-badge" style="background:${TYPE_COLOR[t.type.name] || '#555'}">${tn(t.type.name)}</span>`).join(' ');
+        let en = sp.flavor_text_entries.filter(f => f.language.name === lang);
+        if (!en.length) en = sp.flavor_text_entries.filter(f => f.language.name === 'en');
+        const fn = (sp.names.find(n => n.language.name === lang) || {}).name;
+        const text = en.length ? en[en.length - 1].flavor_text.replace(/\u00ad/g, '').replace(/[\n\f\r]+/g, ' ') : t('nodesc');
+        body.innerHTML = `<img src="${SPRITE}other/official-artwork/${id}.png" onerror="this.onerror=null;this.src='${SPRITE}${id}.png'" alt="" />
+          <h3>${esc(fn || dex[id] || cap(p.name))}</h3>
+          <div class="pokemon-id">#${String(id).padStart(4, '0')}</div>
+          <div class="type-row" style="margin-top:.6rem">${types}</div>
+          <p class="dtext">${esc(text)}</p>`;
+      } catch { body.innerHTML = `<p>${t('noload')}</p>`; }
+    }
+    function closeCard() { $('modal').style.display = 'none'; }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(); });
+
+    function renderDex() {
+      const g = $('dexgen').value, [lo, hi] = g === 'all' ? [1, TOTAL_POKEMON] : [BALLS[g].lo, BALLS[g].hi];
+      let h = '';
+      for (let i = lo; i <= hi; i++) {
+        const n = '#' + String(i).padStart(4, '0');
+        h += dex[i] ? `<div class="dc on" onclick="openCard(${i})" title="${esc(dex[i])}"><img loading="lazy" src="${SPRITE}${i}.png" alt="" /><span>${n}</span></div>`
+                    : `<div class="dc"><span>?</span><span>${n}</span></div>`;
+      }
+      $('dexgrid').innerHTML = h;
+      $('dexcount').textContent = `${Object.keys(dex).length} / ${TOTAL_POKEMON}`;
+    }
+
+    setInterval(updateBtn, 100);
+
+    function startMusic() {
+      if (musicOn) return; musicOn = true;
+      try { new Audio(MUSIC_FILES[Math.floor(Math.random() * MUSIC_FILES.length)]).play().catch(() => {}); } catch {}
+    }
+
+    // ===== RENDER =====
+    function renderGrid() {
+      const search = $('pokesearch').value.toLowerCase();
+      const container = $('grid-container');
+      $('count').textContent = coll.length;
+
+      if (coll.length === 0) {
+        container.innerHTML = `<div class="empty-state">${t('empty')}</div>`;
+        return;
+      }
+      const list = coll.filter(p => p.name.toLowerCase().startsWith(search) && (!onlyFav || p.fav));
+      if (!list.length) { container.innerHTML = `<div class="empty-state"><p>${t('none')}</p></div>`; return; }
+
+      container.innerHTML = `<ul class="pokedex-grid">${list.map(p => {
+        const types = p.types.map(t => `<span class="type-badge" style="background:${TYPE_COLOR[t] || '#555'}">${tn(t)}</span>`).join('');
+        const special = p.special ? `<div class="special-badge">${p.special === 'mythical' ? t('mythical') : t('legendary')}</div>` : '';
+        const need = EVOLVE_AT[p.stage - 1];
+        const prog = p.evo
+          ? `<div class="progress"><div style="width:${Math.min(100, p.pulls / need * 100)}%"></div></div>
+             <div class="pulls">${t('evolves')}: ${p.pulls}/${need}</div>`
+          : `<div class="pulls">${p.special || p.stage === 1 ? t('noevo') : t('final')} · x${p.pulls}</div>`;
+        return `
+          <li class="card ${p.shiny ? 'shiny' : ''} ${p.special}">
+            ${p.shiny ? '<div class="shiny-badge">✨ Shiny ✨</div>' : ''}
+            <img src="${SPRITE}${p.shiny ? 'shiny/' : ''}${p.id}.png" alt="${p.name}" width="96" height="96" />
+            <div class="pokemon-name">${p.name}</div>
+            <div class="pokemon-id">#${String(p.id).padStart(4, '0')}</div>
+            <div class="type-row">${types}</div>
+            ${special}
+            <div class="stage-badge">${p.stage === 1 ? t('base') : t('evo') + ' ' + (p.stage - 1)}</div>
+            ${prog}
+            ${p.pulls > 1 ? `<button class="rec" onclick="recycle(${p.root})" title="${t('recTip')}">♻ +${price(p)} ₽</button>` : ''}
+            <button class="delete-btn" onclick="doDelete(${p.root})" title="${t('del')}">✕</button>
+            <button class="fav_btn ${p.fav ? 'on' : ''}" onclick="toggleFav(${p.root})" title="${t('fav')}">❤️</button>
+          </li>`;
+      }).join('')}</ul>`;
+    }
+
+    // ===== ACTIONS =====
+    function doDelete(root) { coll = coll.filter(p => p.root !== root); save(); renderGrid(); }
+    function toggleFav(root) { const p = coll.find(x => x.root === root); if (p) { p.fav = !p.fav; save(); renderGrid(); } }
+    function toggleFavFilter() { onlyFav = !onlyFav; $('favfilter').classList.toggle('on', onlyFav); renderGrid(); }
+    function doReset() {
+      if (!confirm(t('confirmReset'))) return;
+      coll = []; save(); renderGrid(); $('msg').style.display = 'none';
+    }
+    function doSort() {
+      coll.sort((a, b) => asc ? a.id - b.id : b.id - a.id);
+      asc = !asc; save(); renderGrid();
+    }
+
+    // ===== POKÉDOLLARS (₽) =====
+    // Recycling sells 1 duplicate (pulls - 1 are duplicates). It also lowers evolution progress, so sell vs evolve is a choice.
+    const STAGE_VALUE = [10, 25, 60];
+    const price = e => Math.round((STAGE_VALUE[e.stage - 1] || 10) * (e.special === 'mythical' ? 20 : e.special === 'legendary' ? 10 : 1) * (e.shiny ? 3 : 1));
+    const SHOP = [{ id: 'ticket', price: 50 }, { id: 'refill', price: 250 }];
+    let money = 0;
+    const updateWallet = () => { $('wallet').textContent = '💰 ' + money.toLocaleString() + ' ₽'; };
+    function setMoney(m) { money = Math.max(0, m); localStorage.setItem('money' + suffix(), money); updateWallet(); }
+    function toast(msg) {
+      let el = $('toast');
+      if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+      el.textContent = msg; el.style.opacity = 1;
+      clearTimeout(toast.tid); toast.tid = setTimeout(() => { el.style.opacity = 0; }, 2500);
+    }
+    function recycle(root) {
+      const e = coll.find(x => x.root === root);
+      if (!e || e.pulls < 2) return;
+      const gain = price(e);
+      e.pulls--; setMoney(money + gain); save(); renderGrid(); toast(`+${gain} ₽`);
+    }
+    function recycleAll() {
+      let total = 0, n = 0;
+      coll.forEach(e => { if (!e.fav && e.pulls > 1) { total += price(e) * (e.pulls - 1); n += e.pulls - 1; } });
+      if (!n) return toast(t('noDupes'));
+      if (!confirm(t('confirmRec', n, total))) return;
+      coll.forEach(e => { if (!e.fav && e.pulls > 1) e.pulls = 1; });
+      setMoney(money + total); save(); renderGrid(); toast(`+${total} ₽`);
+    }
+    function renderShop() {
+      $('shopgrid').innerHTML = SHOP.map(it => `<div class="shopitem"><b>${t('item_' + it.id)}</b><small>${t('desc_' + it.id)}</small>
+        <button class="btn btn-sort small" ${money < it.price ? 'disabled' : ''} onclick="buy('${it.id}')">${it.price} ₽</button></div>`).join('');
+    }
+    function buy(id) {
+      const it = SHOP.find(x => x.id === id);
+      if (!it) return;
+      if (money < it.price) return toast(t('poor'));
+      if (!recent().length) return toast(t('nothingToRefill'));
+      if (id === 'ticket') pullLog.shift(); else pullLog = [];
+      setMoney(money - it.price); savePulls(); updateBtn(); renderShop(); toast(t('bought'));
+    }
+
+    // ===== LANGUAGE (EN / FR) =====
+    const I18N = {
+      en: {
+        tabRoll: '🎲 Roll', tabBox: '📦 PC Box', tabDex: '📖 Pokédex', redeem: 'Redeem', code: 'Enter a code',
+        sort: '🔢 Sort', favs: '❤️ Favs', reset: '🗑 Reset', storage: 'Pokemon storage', search: 'Search...',
+        by: 'made by chamoisie', allgen: 'All generations', gen: n => `Gen ${n}`, all: 'ALL Pokémon',
+        footer: 'If you have things to say, feel free to add me on discord: chamoisie or on <a href="https://github.com/Chamoisie">GitHub</a>',
+        rates: (l, m, sh, a, b) => `Legendary ${l}% · Mythical ${m}% · Shiny 1/${sh} · Evolves at ${a} then ${b} pulls`,
+        login: 'Login with Discord', guest: 'Guest mode', logout: 'Logout',
+        rolling: '⏳ Rolling...', left: (r, n) => `Pulls left this hour: ${r}/${n}`, next: 'next in',
+        noapi: 'Could not reach PokeAPI, try again.', neterr: m => `Network error (${m}). Open the console (F12) for details.`,
+        new: n => `New: ${n}!`, again: (n, c) => `${n} again! (x${c})`,
+        mythicalMsg: '🌟 MYTHICAL! ', legendaryMsg: '⭐ LEGENDARY! ', shinyMsg: '✨ SHINY! ✨ ',
+        evolved: (a, b) => `${a} evolved into ${b}!`,
+        codeok: 'Code accepted: pull limit reset!', codebad: 'Invalid code.',
+        empty: '<p>Your pokedex is empty</p><p>Go to the <strong>Roll</strong> tab to catch your first pokemon!</p>', none: 'No Pokémon found.',
+        mythical: 'Mythical', legendary: 'Legendary', evolves: 'Evolves', noevo: 'No evolution', final: 'Final form',
+        base: 'Base form', evo: 'Evo.', del: 'Delete', fav: 'Favourite', confirmReset: 'Delete your whole pokedex?',
+        hosted: 'Discord login needs the page to be hosted (http/https), not opened as a file.',
+        import: 'Import your guest pokedex into this Discord account?',
+        loginfail: 'Discord login failed, try again.', loginstate: 'Discord login failed (invalid state).',
+        loading: 'Loading...', nodesc: 'No description available.', noload: 'Could not load this Pokémon.',
+        tabShop: '🛒 Shop', recAll: '♻ Recycle dupes', recTip: 'Recycle one duplicate (lowers evolution progress)', shop: 'Shop',
+        item_ticket: 'Extra pull', desc_ticket: 'Gives you back 1 pull this hour.', item_refill: 'Full refill', desc_refill: 'Resets your hourly pull limit.',
+        poor: 'Not enough Pokédollars.', nothingToRefill: 'You already have all your pulls.', bought: 'Purchase done!',
+        noDupes: 'No duplicates to recycle (favourites are protected).',
+        confirmRec: (n, m) => `Recycle ${n} duplicate(s) for ${m} ₽? Favourites are kept. This lowers evolution progress.`,
+      },
+      fr: {
+        tabRoll: '🎲 Tirage', tabBox: '📦 Boîte PC', tabDex: '📖 Pokédex', redeem: 'Valider', code: 'Entrer un code',
+        sort: '🔢 Trier', favs: '❤️ Favoris', reset: '🗑 Réinitialiser', storage: 'Stockage Pokémon', search: 'Rechercher...',
+        by: `créé par chamoisie`, allgen: 'Toutes les générations', gen: n => `Gén. ${n}`, all: 'TOUS les Pokémon',
+        footer: `Si tu as des choses à dire, ajoute-moi sur discord : chamoisie ou sur <a href="https://github.com/Chamoisie">GitHub</a>`,
+        rates: (l, m, sh, a, b) => `Légendaire ${l}% · Fabuleux ${m}% · Shiny 1/${sh} · Évolue à ${a} puis ${b} tirages`,
+        login: 'Connexion Discord', guest: 'Mode invité', logout: 'Déconnexion',
+        rolling: '⏳ Tirage...', left: (r, n) => `Tirages restants cette heure : ${r}/${n}`, next: 'prochain dans',
+        noapi: `Impossible de joindre PokeAPI, réessaie.`, neterr: m => `Erreur réseau (${m}). Ouvre la console (F12) pour plus de détails.`,
+        new: n => `Nouveau : ${n} !`, again: (n, c) => `${n} encore ! (x${c})`,
+        mythicalMsg: '🌟 FABULEUX ! ', legendaryMsg: '⭐ LÉGENDAIRE ! ', shinyMsg: '✨ SHINY ! ✨ ',
+        evolved: (a, b) => `${a} a évolué en ${b} !`,
+        codeok: `Code accepté : limite de tirages réinitialisée !`, codebad: 'Code invalide.',
+        empty: `<p>Ton pokédex est vide</p><p>Va dans l'onglet <strong>Tirage</strong> pour attraper ton premier pokémon !</p>`, none: 'Aucun Pokémon trouvé.',
+        mythical: 'Fabuleux', legendary: 'Légendaire', evolves: 'Évolution', noevo: 'Pas d\'évolution', final: 'Forme finale',
+        base: 'Forme de base', evo: 'Évo.', del: 'Supprimer', fav: 'Favori', confirmReset: 'Supprimer tout ton pokédex ?',
+        hosted: `La connexion Discord nécessite que la page soit hébergée (http/https), pas ouverte comme un fichier.`,
+        import: `Importer ton pokédex invité dans ce compte Discord ?`,
+        loginfail: `La connexion Discord a échoué, réessaie.`, loginstate: `La connexion Discord a échoué (état invalide).`,
+        loading: 'Chargement...', nodesc: 'Aucune description disponible.', noload: `Impossible de charger ce Pokémon.`,
+        tabShop: '🛒 Boutique', recAll: '♻ Recycler les doublons', recTip: `Recycler un doublon (réduit la progression d'évolution)`, shop: 'Boutique',
+        item_ticket: 'Tirage bonus', desc_ticket: `Te rend 1 tirage cette heure.`, item_refill: 'Recharge complète', desc_refill: `Remet ta limite horaire à zéro.`,
+        poor: 'Pas assez de Pokédollars.', nothingToRefill: 'Tu as déjà tous tes tirages.', bought: 'Achat effectué !',
+        noDupes: `Aucun doublon à recycler (les favoris sont protégés).`,
+        confirmRec: (n, m) => `Recycler ${n} doublon(s) pour ${m} ₽ ? Les favoris sont conservés. Cela réduit la progression d'évolution.`,
+      },
+    };
+    let lang = localStorage.getItem('lang') || ((navigator.language || '').startsWith('fr') ? 'fr' : 'en');
+    const t = (k, ...a) => { const v = I18N[lang][k] ?? I18N.en[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
+    const BALL_FR = ['Poké Ball', 'Super Ball', 'Hyper Ball', 'Luxe Ball', 'Sombre Ball', 'Honor Ball', 'Rapide Ball', 'Chrono Ball', 'Bis Ball', 'Master Ball'];
+    const TYPE_FR = { normal: 'Normal', fire: 'Feu', water: 'Eau', electric: 'Électrik', grass: 'Plante', ice: 'Glace', fighting: 'Combat',
+      poison: 'Poison', ground: 'Sol', flying: 'Vol', psychic: 'Psy', bug: 'Insecte', rock: 'Roche', ghost: 'Spectre', dragon: 'Dragon',
+      dark: 'Ténèbres', steel: 'Acier', fairy: 'Fée' };
+    const tn = x => lang === 'fr' ? (TYPE_FR[x] || cap(x)) : cap(x);
+
+    function applyLang() {
+      document.documentElement.lang = lang;
+      document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+      document.querySelectorAll('[data-i18n-html]').forEach(el => el.innerHTML = t(el.dataset.i18nHtml));
+      document.querySelectorAll('[data-i18n-ph]').forEach(el => el.placeholder = t(el.dataset.i18nPh));
+      [...$('dexgen').options].forEach((o, k) => { o.textContent = k ? t('gen', k) : t('allgen'); });
+      $('l-en').classList.toggle('on', lang === 'en'); $('l-fr').classList.toggle('on', lang === 'fr');
+      $('rates').textContent = t('rates', LEGENDARY_CHANCE * 100, MYTHICAL_CHANCE * 100, Math.round(1 / SHINY_CHANCE), EVOLVE_AT[0], EVOLVE_AT[1]);
+    }
+    function setLang(l) {
+      lang = l; localStorage.setItem('lang', l);
+      applyLang(); buildBalls(); renderUser(); renderGrid(); updateBtn(); closeCard();
+      if ($('tab-dex').style.display !== 'none') renderDex();
+      if ($('tab-shop').style.display !== 'none') renderShop();
+    }
+
+    // ===== DISCORD LOGIN (OAuth2 implicit flow, identify scope only) =====
+    const DISCORD_CLIENT_ID = '1575086600965201972';                 // <- Discord Developer Portal > your app > OAuth2
+    const REDIRECT_URI = location.origin + location.pathname;   // must be added in OAuth2 > Redirects, exactly as is
+
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function avatarUrl(u) {
+      return u.avatar
+        ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`
+        : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
+    }
+
+    function login() {
+      if (DISCORD_CLIENT_ID === 'YOUR_CLIENT_ID') { alert('Set DISCORD_CLIENT_ID in the script first.'); return; }
+      if (location.protocol === 'file:') { alert(t('hosted')); return; }
+      const state = crypto.randomUUID();
+      sessionStorage.setItem('oauth_state', state);
+      location.href = 'https://discord.com/oauth2/authorize?response_type=token&scope=identify' +
+        `&client_id=${DISCORD_CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}&state=${state}`;
+    }
+
+    function logout() { localStorage.removeItem('discordUser'); location.reload(); }
+
+    function renderUser() {
+      $('userbar').innerHTML = user
+        ? `<img src="${avatarUrl(user)}" alt="" /><span>${esc(user.name)}</span><button class="btn btn-reset small" onclick="logout()">${t('logout')}</button>`
+        : `<button class="btn btn-discord" onclick="login()">${t('login')}</button><span class="hint">${t('guest')}</span>`;
+    }
+
+    // first login: offer to move the guest pokedex into the account
+    function adoptGuest() {
+      const guest = localStorage.getItem('pokedex2');
+      if (!guest || guest === '[]' || localStorage.getItem('pokedex2' + suffix())) return;
+      if (confirm(t('import'))) localStorage.setItem('pokedex2' + suffix(), guest);
+    }
+
+    async function init() {
+      const h = new URLSearchParams(location.hash.slice(1));
+      if (h.get('access_token')) {
+        const okState = h.get('state') && h.get('state') === sessionStorage.getItem('oauth_state');
+        const token = h.get('access_token');
+        history.replaceState(null, '', location.pathname + location.search);   // remove the token from the URL
+        sessionStorage.removeItem('oauth_state');
+        if (okState) {
+          try {
+            const r = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: 'Bearer ' + token } });
+            if (!r.ok) throw new Error('bad status');
+            const u = await r.json();
+            user = { id: u.id, name: u.global_name || u.username, avatar: u.avatar };
+            localStorage.setItem('discordUser', JSON.stringify(user));   // only the profile is kept, never the token
+            adoptGuest();
+          } catch { show(t('loginfail'), ''); }
+        } else show(t('loginstate'), '');
+      }
+      applyLang(); loadData(); updateWallet(); renderUser(); buildBalls(); renderGrid(); updateBtn();
+    }
+    init();
+  </script>
+</body>
+</html>
